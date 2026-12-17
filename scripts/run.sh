@@ -230,10 +230,10 @@ cmd_emulator() {
   nohup "$EMULATOR" -avd "$avd" -netdelay none -netspeed full >/dev/null 2>&1 &
   disown 2>/dev/null || true
 
-  info "Esperando a que aparezca el dispositivo ..."
+  info "Esperando a que aparezca el dispositivo (puede tardar en el primer arranque) ..."
   serial=""
   i=0
-  while [ "$i" -lt 90 ]; do
+  while [ "$i" -lt "${WAIT_DEVICE_SECS:-300}" ]; do
     for candidate in $(adb_serials); do
       if ! printf '%s\n' "$before" | grep -qx "$candidate"; then
         serial="$candidate"
@@ -241,17 +241,19 @@ cmd_emulator() {
       fi
     done
     sleep 2
-    i=$((i + 1))
+    i=$((i + 2))
   done
-  [ -n "$serial" ] || die "El emulador no apareció en 3 minutos."
+  [ -n "$serial" ] || die "El emulador no apareció a tiempo. Revisa su salida ejecutándolo a mano: $EMULATOR -avd $avd"
 
   info "Esperando el arranque completo de $serial ..."
   i=0
-  while [ "$i" -lt 120 ]; do
+  while [ "$i" -lt "${WAIT_BOOT_SECS:-300}" ]; do
     [ "$(device_prop "$serial" sys.boot_completed)" = "1" ] && break
     sleep 2
-    i=$((i + 1))
+    i=$((i + 2))
   done
+  [ "$(device_prop "$serial" sys.boot_completed)" = "1" ] \
+    || die "El emulador $serial no terminó de arrancar a tiempo."
   ok "Emulador listo: $serial ($(device_label "$serial"))"
 
   case "$kind" in
