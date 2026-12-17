@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Jellyfin servers are user-provided and frequently plain HTTP on a home LAN.
+  Cleartext stays permitted so LAN setups work; the UI warns when the URL is
+  cleartext outside a private network. Remote servers should use HTTPS.
+  See Docs/adr/ADR-003-network-security.md.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

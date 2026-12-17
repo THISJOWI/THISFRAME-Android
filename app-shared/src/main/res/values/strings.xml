@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keeps a valid R symbol list for this resource-less shared library (AGP link input). -->
+    <string name="app_shared_client_name" translatable="false">ThisFrame</string>
+</resources>

@@ -24,6 +24,7 @@ rootProject.name = "ThisFrameAndroid"
 
 include(":app-mobile")
 include(":app-tv")
+include(":app-shared")
 
 include(":core:model")
 include(":core:domain")
