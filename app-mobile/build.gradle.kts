@@ -18,6 +18,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -44,6 +45,7 @@ dependencies {
     implementation(project(":feature:library"))
     implementation(project(":feature:detail"))
     implementation(project(":feature:search"))
+    implementation(project(":feature:saved"))
     implementation(project(":feature:player"))
     implementation(project(":feature:settings"))
 
