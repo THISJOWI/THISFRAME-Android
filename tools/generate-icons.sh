@@ -22,8 +22,11 @@ done
 
 mkdir -p app-tv/src/main/res/drawable-nodpi
 tmp_icon=$(mktemp -t tv_icon).png
-sips -z 720 720 "$SRC" --out "$tmp_icon" >/dev/null
+tmp_cropped=$(mktemp -t tv_cropped).png
+# The 1024 source has generous margins; crop to the logo so the TV tile is legible.
+sips -c 600 600 "$SRC" --out "$tmp_cropped" >/dev/null
+sips -z 720 720 "$tmp_cropped" --out "$tmp_icon" >/dev/null
 sips --padToHeightWidth 720 1280 --padColor 000000 "$tmp_icon" --out app-tv/src/main/res/drawable-nodpi/tv_banner.png >/dev/null
-rm -f "$tmp_icon"
+rm -f "$tmp_icon" "$tmp_cropped"
 
 echo "Icons regenerated from $SRC"
