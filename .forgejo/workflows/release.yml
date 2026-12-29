@@ -18,8 +18,7 @@ concurrency:
 jobs:
   release:
     name: Compilar y publicar release
-    # Cambia `docker` por la etiqueta registrada en tu Forgejo Runner si es distinta.
-    runs-on: docker
+    runs-on: nodo-01
     container:
       image: ubuntu:24.04
     steps:

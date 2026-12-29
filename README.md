@@ -84,7 +84,7 @@ apuntando al commit disparador). El tag debe seguir el formato `vX.Y.Z`.
 
 Requisitos en Forgejo:
 
-- El workflow usa `runs-on: docker` con imagen `ubuntu:24.04`; cambia `runs-on` por la etiqueta de tu
+- El workflow usa `runs-on: nodo-01` con imagen `ubuntu:24.04`; cambia `runs-on` por la etiqueta de tu
   Forgejo Runner si registraste otra.
 - Forgejo ignora la clave `permissions` en los workflows: hay que dar permiso de escritura al token de
   Actions en **Ajustes del repositorio → Actions → Permisos** para poder crear releases y subir adjuntos.
