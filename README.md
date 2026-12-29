@@ -61,3 +61,21 @@ Media3 con reporte de progreso, ajustes y dos canales de app (móvil y TV). Pend
 de hardware real y del spike KMP descritos en el plan; no se prometen codecs sin probarlos.
 
 Decisiones en [`Docs/adr/`](Docs/adr/) y matriz de medios en [`Docs/qa/`](Docs/qa/).
+
+## Releases
+
+El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) compila los APKs de móvil y TV
+con JDK 21 y Android SDK 36, y publica automáticamente un GitHub Release con:
+
+- `thisframe-mobile-<versión>.apk` y `thisframe-tv-<versión>.apk` (builds debug, sin firma).
+- `thisframe-android-<tag>-source.zip` y `.tar.gz` con el código fuente del tag.
+- `SHA256SUMS.txt` con los hashes de todos los artefactos.
+
+Se activa de dos formas:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0   # release por tag
+```
+
+O manualmente desde **Actions → Release → Run workflow**, indicando el tag (si no existe, se crea
+apuntando al commit del branch seleccionado). El tag debe seguir el formato `vX.Y.Z`.
