@@ -1,0 +1,170 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Versión del release (ej. v0.1.0). Crea el tag si no existe.'
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Compilar y publicar release
+    # Cambia `docker` por la etiqueta registrada en tu Forgejo Runner si es distinta.
+    runs-on: docker
+    container:
+      image: ubuntu:24.04
+    steps:
+      - name: Instalar herramientas base
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl git jq openjdk-21-jdk unzip zip
+
+      - name: Checkout del código
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVER="${FORGEJO_SERVER_URL:-${GITHUB_SERVER_URL:-}}"
+          REPO="${FORGEJO_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
+          SHA="${FORGEJO_SHA:-${GITHUB_SHA:-}}"
+          REF="${FORGEJO_REF:-${GITHUB_REF:-}}"
+          TOKEN="${FORGEJO_TOKEN:-${GITHUB_TOKEN:-}}"
+          : "${SERVER:?FORGEJO_SERVER_URL no definido}"
+          : "${REPO:?FORGEJO_REPOSITORY no definido}"
+          : "${SHA:?FORGEJO_SHA no definido}"
+          : "${REF:?FORGEJO_REF no definido}"
+          : "${TOKEN:?token de Forgejo no disponible}"
+          cd "${FORGEJO_WORKSPACE:-${GITHUB_WORKSPACE:-.}}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git init -q
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "${SERVER}/${REPO}.git"
+          git -c "http.extraheader=$AUTH" fetch -q --tags origin "$REF"
+          git checkout -q --detach "$SHA"
+
+      - name: Determinar versión
+        id: meta
+        env:
+          EVENT_NAME: ${{ forgejo.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ forgejo.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "El tag debe tener formato vX.Y.Z (ej. v0.1.0), recibido: $TAG" >&2
+            exit 1
+          fi
+          OUT="${FORGEJO_OUTPUT:-${GITHUB_OUTPUT:-}}"
+          { echo "tag=$TAG"; echo "version=${TAG#v}"; } >> "$OUT"
+
+      - name: Instalar Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${FORGEJO_WORKSPACE:-${GITHUB_WORKSPACE:-.}}/.android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q /tmp/cmdline-tools.zip -d "$SDK/cmdline-tools"
+          mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+          export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
+          printf 'y\n%.0s' {1..100} | sdkmanager --licenses > /dev/null
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_HOME=$SDK" >> "${FORGEJO_ENV:-${GITHUB_ENV:-}}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "${FORGEJO_ENV:-${GITHUB_ENV:-}}"
+          echo "$SDK/cmdline-tools/latest/bin" >> "${FORGEJO_PATH:-${GITHUB_PATH:-}}"
+          echo "$SDK/platform-tools" >> "${FORGEJO_PATH:-${GITHUB_PATH:-}}"
+
+      - name: Compilar APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${FORGEJO_WORKSPACE:-${GITHUB_WORKSPACE:-.}}"
+          bash ./gradlew :app-mobile:assembleDebug :app-tv:assembleDebug --no-daemon
+
+      - name: Preparar artefactos y notas
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${FORGEJO_WORKSPACE:-${GITHUB_WORKSPACE:-.}}"
+          mkdir -p dist
+          cp app-mobile/build/outputs/apk/debug/app-mobile-debug.apk "dist/thisframe-mobile-${VERSION}.apk"
+          cp app-tv/build/outputs/apk/debug/app-tv-debug.apk "dist/thisframe-tv-${VERSION}.apk"
+          git archive --format=zip    --prefix="thisframe-android-${TAG}/" HEAD -o "dist/thisframe-android-${TAG}-source.zip"
+          git archive --format=tar.gz --prefix="thisframe-android-${TAG}/" HEAD -o "dist/thisframe-android-${TAG}-source.tar.gz"
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          {
+            if [ -n "$PREV_TAG" ]; then
+              echo "Cambios desde ${PREV_TAG}:"
+              echo
+              git log --no-merges --pretty='- %h %s' --max-count=100 "${PREV_TAG}..HEAD"
+            else
+              echo "Primer release de ThisFrame."
+              echo
+              git log --no-merges --pretty='- %h %s' --max-count=50 HEAD
+            fi
+          } > release-notes.md
+
+      - name: Publicar release en Forgejo
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="${FORGEJO_API_URL:-${GITHUB_API_URL:-}}"
+          REPO="${FORGEJO_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
+          SHA="${FORGEJO_SHA:-${GITHUB_SHA:-}}"
+          TOKEN="${FORGEJO_TOKEN:-${GITHUB_TOKEN:-}}"
+          : "${API:?FORGEJO_API_URL no definido}"
+          : "${REPO:?FORGEJO_REPOSITORY no definido}"
+          : "${TOKEN:?token de Forgejo no disponible}"
+          API="${API%/}"
+          AUTH="Authorization: token ${TOKEN}"
+          BODY="$(cat release-notes.md)"
+          PAYLOAD="$(jq -n \
+            --arg tag "$TAG" \
+            --arg name "ThisFrame $TAG" \
+            --arg body "$BODY" \
+            --arg target "$SHA" \
+            '{tag_name: $tag, name: $name, body: $body, target_commitish: $target, draft: false, prerelease: false}')"
+          if ! RESPONSE="$(curl -fsS -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+              -d "$PAYLOAD" "${API}/repos/${REPO}/releases")"; then
+            RESPONSE="$(curl -fsS -H "$AUTH" "${API}/repos/${REPO}/releases/tags/${TAG}")"
+          fi
+          RELEASE_ID="$(printf '%s' "$RESPONSE" | jq -r '.id')"
+          # Permite re-ejecutar el workflow reemplazando los adjuntos existentes
+          curl -fsS -H "$AUTH" "${API}/repos/${REPO}/releases/${RELEASE_ID}/assets" \
+            | jq -r '.[] | select(.name | test("^(thisframe-|SHA256SUMS)")) | .id' \
+            | while read -r ASSET_ID; do
+                curl -fsS -X DELETE -H "$AUTH" \
+                  "${API}/repos/${REPO}/releases/${RELEASE_ID}/assets/${ASSET_ID}" > /dev/null
+              done
+          for FILE in dist/*; do
+            NAME="$(basename "$FILE")"
+            curl -fsS -X POST -H "$AUTH" -H 'Content-Type: application/octet-stream' \
+              --data-binary @"$FILE" \
+              "${API}/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" > /dev/null
+            echo "Subido: $NAME"
+          done

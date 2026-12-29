@@ -64,12 +64,14 @@ Decisiones en [`Docs/adr/`](Docs/adr/) y matriz de medios en [`Docs/qa/`](Docs/q
 
 ## Releases
 
-El workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) compila los APKs de móvil y TV
-con JDK 21 y Android SDK 36, y publica automáticamente un GitHub Release con:
+El workflow [`.forgejo/workflows/release.yml`](.forgejo/workflows/release.yml) está pensado para
+**Forgejo Actions** (Forgejo Runner): compila los APKs de móvil y TV con JDK 21 y Android SDK 36 y
+publica automáticamente un Release vía la API REST de Forgejo con:
 
 - `thisframe-mobile-<versión>.apk` y `thisframe-tv-<versión>.apk` (builds debug, sin firma).
 - `thisframe-android-<tag>-source.zip` y `.tar.gz` con el código fuente del tag.
 - `SHA256SUMS.txt` con los hashes de todos los artefactos.
+- Notas generadas a partir de `git log` entre el tag anterior y el actual.
 
 Se activa de dos formas:
 
@@ -78,4 +80,11 @@ git tag v0.1.0 && git push origin v0.1.0   # release por tag
 ```
 
 O manualmente desde **Actions → Release → Run workflow**, indicando el tag (si no existe, se crea
-apuntando al commit del branch seleccionado). El tag debe seguir el formato `vX.Y.Z`.
+apuntando al commit disparador). El tag debe seguir el formato `vX.Y.Z`.
+
+Requisitos en Forgejo:
+
+- El workflow usa `runs-on: docker` con imagen `ubuntu:24.04`; cambia `runs-on` por la etiqueta de tu
+  Forgejo Runner si registraste otra.
+- Forgejo ignora la clave `permissions` en los workflows: hay que dar permiso de escritura al token de
+  Actions en **Ajustes del repositorio → Actions → Permisos** para poder crear releases y subir adjuntos.
